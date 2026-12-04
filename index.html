@@ -727,7 +727,7 @@
       if (!state.stocks.length) return;
 
       document.getElementById("statusStrip").innerHTML = `
-        <span>⚡ Scan: <strong class="text-white">${state.lastRun}</strong></span>
+        <span>⚡ Cek: <strong class="text-white">${getWIBParts().timeStr}</strong> (YFinance: <strong class="text-sky-300">${state.lastRun}</strong>)</span>
         <span>|</span>
         <span>Feed: <strong class="text-sky-300">${state.dataFeedSource}</strong></span>
         <span>|</span>
@@ -1187,7 +1187,7 @@
     function applyCloudSync(sync) {
       state.hasRealCloudSync = true;
       if (sync.ihsg) state.ihsg = sync.ihsg;
-      if (sync.usdidr) state.usdidr = sync.usdidr;
+      if (sync.usdidr && (!state.usdidr.price || state.usdidr.price === 15900)) state.usdidr = sync.usdidr;
       if (typeof sync.biRate === "number") state.biRate = sync.biRate;
       state.dataFeedSource = sync.dataFeedSource || "YFINANCE IDX REAL";
       state.lastRun = sync.updatedWib || getWIBParts().timeStr;
@@ -1215,11 +1215,31 @@
       recomputeAndRenderAll();
     }
 
+    async function fetchLiveUSDIDR() {
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3000);
+        const resp = await fetch("https://open.er-api.com/v6/latest/USD", { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (resp.ok) {
+          const json = await resp.json();
+          const idr = json && json.rates && json.rates.IDR;
+          if (typeof idr === "number" && idr > 10000) {
+            const prev = state.usdidr.price || idr;
+            const chg = prev ? ((idr - prev) / prev) * 100 : 0;
+            state.usdidr = { price: Math.round(idr), chgPct: Number(chg.toFixed(2)) };
+          }
+        }
+      } catch (e) {}
+    }
+
     async function runScan() {
       const btn = document.getElementById("btnIgnite");
       const label = document.getElementById("btnIgniteLabel");
       btn.disabled = true;
       label.textContent = "SCANNING IDX...";
+
+      await fetchLiveUSDIDR();
 
       if (fbDb) {
         try {

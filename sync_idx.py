@@ -100,11 +100,13 @@ def fetch_macro_benchmarks():
     ihsg = {"price": 0.0, "chgPct": 0.0, "trend": "NEUTRAL", "score": 0}
     usdidr = {"price": 15900.0, "chgPct": 0.0}
     try:
-        df_jk = yf.Ticker("^JKSE").history(period="3mo", interval="1d").ffill()
-        if len(df_jk) >= 20:
-            ema20 = df_jk["Close"].ewm(span=20, adjust=False).mean().iloc[-1]
-            last_c = float(df_jk["Close"].iloc[-1])
-            prev_c = float(df_jk["Close"].iloc[-2])
+        tk_jk = yf.Ticker("^JKSE")
+        df_jk_d = tk_jk.history(period="3mo", interval="1d").ffill()
+        df_jk_i = tk_jk.history(period="5d", interval="15m").ffill()
+        if len(df_jk_d) >= 20:
+            ema20 = df_jk_d["Close"].ewm(span=20, adjust=False).mean().iloc[-1]
+            prev_c = float(df_jk_d["Close"].iloc[-2]) if len(df_jk_d) >= 2 else float(df_jk_d["Close"].iloc[-1])
+            last_c = float(df_jk_i["Close"].iloc[-1]) if len(df_jk_i) >= 1 else float(df_jk_d["Close"].iloc[-1])
             chg = ((last_c - prev_c) / prev_c) * 100 if prev_c else 0.0
             trend = "BULLISH" if last_c > ema20 else "BEARISH"
             ihsg = {
@@ -117,14 +119,21 @@ def fetch_macro_benchmarks():
         pass
 
     try:
-        df_fx = yf.Ticker("IDR=X").history(period="5d", interval="1d").ffill()
-        if len(df_fx) >= 2:
-            last_fx = float(df_fx["Close"].iloc[-1])
-            prev_fx = float(df_fx["Close"].iloc[-2])
-            chg_fx = ((last_fx - prev_fx) / prev_fx) * 100 if prev_fx else 0.0
-            usdidr = {"price": round(last_fx, 0), "chgPct": round(chg_fx, 2)}
+        resp_fx = requests.get("https://open.er-api.com/v6/latest/USD", timeout=10)
+        if resp_fx.status_code == 200:
+            idr_rate = resp_fx.json().get("rates", {}).get("IDR")
+            if idr_rate:
+                usdidr = {"price": round(float(idr_rate), 0), "chgPct": 0.0}
     except Exception:
-        pass
+        try:
+            df_fx = yf.Ticker("IDR=X").history(period="5d", interval="1d").ffill()
+            if len(df_fx) >= 2:
+                last_fx = float(df_fx["Close"].iloc[-1])
+                prev_fx = float(df_fx["Close"].iloc[-2])
+                chg_fx = ((last_fx - prev_fx) / prev_fx) * 100 if prev_fx else 0.0
+                usdidr = {"price": round(last_fx, 0), "chgPct": round(chg_fx, 2)}
+        except Exception:
+            pass
 
     return ihsg, usdidr
 
