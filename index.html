@@ -257,6 +257,8 @@
                 <tr class="bg-slate-950/70 text-slate-400 text-[11px] uppercase tracking-wider border-b border-slate-800">
                   <th class="py-2.5 px-3">EMITEN</th>
                   <th class="py-2.5 px-3">HARGA</th>
+                  <th class="py-2.5 px-3">PER / PBV / ROE</th>
+                  <th class="py-2.5 px-3">DIVIDEN</th>
                   <th class="py-2.5 px-3">SMART MONEY</th>
                   <th class="py-2.5 px-3">FVG / RVOL</th>
                   <th class="py-2.5 px-3">SCORE</th>
@@ -455,6 +457,29 @@
     };
 
     const fmtRp = n => "Rp " + Math.round(n).toLocaleString("id-ID");
+
+    function evalFundColor(type, val) {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) {
+        return { text: "-", cls: "text-slate-500", label: "-" };
+      }
+      const n = Number(val);
+      if (type === "PER") {
+        if (n > 0 && n <= 15) return { text: n.toFixed(1) + "x", cls: "text-emerald-400", label: "MURAH" };
+        if (n > 15 && n <= 25) return { text: n.toFixed(1) + "x", cls: "text-amber-300", label: "WAJAR" };
+        return { text: n.toFixed(1) + "x", cls: "text-rose-400", label: n <= 0 ? "RUGI" : "MAHAL" };
+      }
+      if (type === "PBV") {
+        if (n > 0 && n <= 1.5) return { text: n.toFixed(2) + "x", cls: "text-emerald-400", label: "MURAH" };
+        if (n > 1.5 && n <= 3.0) return { text: n.toFixed(2) + "x", cls: "text-amber-300", label: "WAJAR" };
+        return { text: n.toFixed(2) + "x", cls: "text-rose-400", label: "MAHAL" };
+      }
+      if (type === "ROE") {
+        if (n >= 15) return { text: n.toFixed(1) + "%", cls: "text-emerald-400", label: "BAGUS" };
+        if (n >= 8) return { text: n.toFixed(1) + "%", cls: "text-amber-300", label: "WAJAR" };
+        return { text: n.toFixed(1) + "%", cls: "text-rose-400", label: "JELEK" };
+      }
+      return { text: String(n), cls: "text-slate-300", label: "" };
+    }
 
     function roundBEITick(price) {
       const p = Math.max(50, price);
@@ -810,8 +835,13 @@
         const smText = cmf >= 0.05 ? `🟢 AKUM (${cmf.toFixed(2)})` : (cmf <= -0.05 ? `🔴 DIST (${cmf.toFixed(2)})` : `⚪ NETRAL`);
         const fvgLabel = s.FVG_TYPE.includes("BULLISH") ? "🏦 B-FVG" : (s.FVG_TYPE.includes("BEARISH") ? "🏦 S-FVG" : "-");
         const rvolBadge = s.VOL_SPIKE ? `<span class="text-amber-300 font-bold">⚡${s.RVOL}x</span>` : `${s.RVOL}x`;
+        const divNom = typeof s.DIV_NOMINAL === "number" ? s.DIV_NOMINAL : 0;
+        const divDate = s.DIV_DATE && s.DIV_DATE !== "-" ? s.DIV_DATE : "-";
+        const divYield = typeof s.DIV_YIELD === "number" ? s.DIV_YIELD : 0;
         return {
           CODE: s.CODE, NAME: s.NAME, SECTOR: s.SECTOR, PRICE: s.PRICE, CHG_PCT: s.CHG_PCT,
+          PER: s.PER, PBV: s.PBV, ROE: s.ROE,
+          DIV_NOM: divNom, DIV_DATE: divDate, DIV_YIELD: divYield,
           SM_FLOW: smText, FVG_RVOL: `${fvgLabel} | ${rvolBadge}`,
           SCORE: (total >= 0 ? "+" : "") + total, RAW_TOTAL: total, SIGNAL: sig
         };
@@ -832,6 +862,21 @@
             <td class="py-2.5 px-3 font-mono">
               <div class="text-white font-semibold">${fmtRp(r.PRICE)}</div>
               <div class="text-[10px] ${chgCls}">${r.CHG_PCT >= 0 ? "+" : ""}${r.CHG_PCT}%</div>
+            </td>
+            <td class="py-2.5 px-3 font-mono whitespace-nowrap text-[11px]">
+              ${(() => {
+                const pe = evalFundColor("PER", r.PER);
+                const pb = evalFundColor("PBV", r.PBV);
+                const ro = evalFundColor("ROE", r.ROE);
+                return `<div>PER: <strong class="${pe.cls}">${pe.text}</strong> | PBV: <strong class="${pb.cls}">${pb.text}</strong></div>
+                        <div>ROE: <strong class="${ro.cls}">${ro.text}</strong></div>`;
+              })()}
+            </td>
+            <td class="py-2.5 px-3 font-mono whitespace-nowrap">
+              ${r.DIV_NOM > 0
+                ? `<div class="text-amber-300 font-semibold">${fmtRp(r.DIV_NOM)} <span class="text-[10px] text-emerald-400">(${r.DIV_YIELD}%)</span></div>
+                   <div class="text-[10px] text-slate-400">Ex: ${r.DIV_DATE}</div>`
+                : `<div class="text-[11px] text-slate-500">-</div>`}
             </td>
             <td class="py-2.5 px-3 whitespace-nowrap text-xs">${r.SM_FLOW}</td>
             <td class="py-2.5 px-3 whitespace-nowrap text-xs">${r.FVG_RVOL}</td>
@@ -972,6 +1017,36 @@
             <p class="text-slate-400 text-[10px] font-bold">TP3 (SWING)</p>
             <p class="text-sky-300 text-sm sm:text-base font-oswald">${fmtRp(tp3)}</p>
             <p class="text-[10px] text-sky-300 font-mono">+${fmtRp(netProfit(tp3))}</p>
+          </div>
+        </div>
+        ${(() => {
+          const pe = evalFundColor("PER", s.PER);
+          const pb = evalFundColor("PBV", s.PBV);
+          const ro = evalFundColor("ROE", s.ROE);
+          return `
+            <div class="mt-2 grid grid-cols-3 gap-2 bg-slate-950/65 p-2.5 rounded-lg border border-slate-800 text-center text-xs">
+              <div>
+                <p class="text-[10px] text-slate-400 font-bold">PER (≤15x BAGUS)</p>
+                <p class="font-mono font-bold ${pe.cls}">${pe.text} <span class="text-[10px]">(${pe.label})</span></p>
+              </div>
+              <div class="border-l border-slate-800">
+                <p class="text-[10px] text-slate-400 font-bold">PBV (≤1.5x BAGUS)</p>
+                <p class="font-mono font-bold ${pb.cls}">${pb.text} <span class="text-[10px]">(${pb.label})</span></p>
+              </div>
+              <div class="border-l border-slate-800">
+                <p class="text-[10px] text-slate-400 font-bold">ROE (≥15% BAGUS)</p>
+                <p class="font-mono font-bold ${ro.cls}">${ro.text} <span class="text-[10px]">(${ro.label})</span></p>
+              </div>
+            </div>
+          `;
+        })()}
+        <div class="mt-2 bg-slate-950/60 p-2.5 rounded-lg border border-amber-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="text-amber-300 font-bold">💰 DIVIDEN TERAKHIR:</span>
+            <span class="font-mono text-white font-semibold">${s.DIV_NOMINAL > 0 ? `${fmtRp(s.DIV_NOMINAL)}/lbr (Ex: ${s.DIV_DATE})` : "Belum ada data / Non-dividen"}</span>
+          </div>
+          <div class="font-mono text-[11px] text-emerald-300">
+            ${s.DIV_TTM > 0 ? `TTM: ${fmtRp(s.DIV_TTM)}/lbr • Yield: <strong>${s.DIV_YIELD}%</strong>${lots > 0 ? ` • Est. Div (${lots} Lot): <strong>${fmtRp(s.DIV_NOMINAL * lots * 100)}</strong>` : ""}` : ""}
           </div>
         </div>
       `;

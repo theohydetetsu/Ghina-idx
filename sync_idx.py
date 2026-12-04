@@ -135,6 +135,24 @@ def fetch_macro_benchmarks():
         except Exception:
             pass
 
+        # Fundamental Ratios from yfinance (PER, PBV, ROE %)
+        per_val = None
+        pbv_val = None
+        roe_val = None
+        try:
+            info = tk.info or {}
+            pe = info.get("trailingPE") or info.get("forwardPE")
+            pb = info.get("priceToBook")
+            roe = info.get("returnOnEquity")
+            if isinstance(pe, (int, float)) and not np.isnan(pe):
+                per_val = round(float(pe), 2)
+            if isinstance(pb, (int, float)) and not np.isnan(pb):
+                pbv_val = round(float(pb), 2)
+            if isinstance(roe, (int, float)) and not np.isnan(roe):
+                roe_val = round(float(roe) * 100, 2)
+        except Exception:
+            pass
+
     return ihsg, usdidr
 
 
@@ -245,6 +263,27 @@ def analyze_stock(meta, ihsg_score):
         prev_d1 = float(df_d1["Close"].iloc[-2]) if len(df_d1) >= 2 else float(last["Close"])
         chg_pct = ((float(last["Close"]) - prev_d1) / prev_d1) * 100 if prev_d1 else 0.0
 
+        # Dividend extraction from yfinance (Ex-Dividend Date, Nominal Rp/lbr, TTM & Yield %)
+        div_date = "-"
+        div_nominal = 0.0
+        div_ttm = 0.0
+        div_yield = 0.0
+        try:
+            divs = tk.dividends
+            if divs is not None and len(divs) > 0:
+                divs_clean = divs[divs > 0]
+                if len(divs_clean) > 0:
+                    last_dt = divs_clean.index[-1]
+                    div_date = last_dt.strftime("%d %b %Y")
+                    div_nominal = round(float(divs_clean.iloc[-1]), 2)
+                    cutoff = pd.Timestamp.now(tz=last_dt.tz) - pd.Timedelta(days=365)
+                    div_ttm = round(float(divs_clean[divs_clean.index >= cutoff].sum()), 2)
+                    curr_p = float(last["Close"])
+                    if curr_p > 0 and div_ttm > 0:
+                        div_yield = round((div_ttm / curr_p) * 100, 2)
+        except Exception:
+            pass
+
         return {
             "TICKER": meta["ticker"],
             "CODE": meta["code"],
@@ -267,6 +306,13 @@ def analyze_stock(meta, ihsg_score):
             "IHSG_BIAS": ihsg_score,
             "SWING_HIGH": round(swing_high, 0),
             "SWING_LOW": round(swing_low, 0),
+            "DIV_DATE": div_date,
+            "DIV_NOMINAL": div_nominal,
+            "DIV_TTM": div_ttm,
+            "DIV_YIELD": div_yield,
+            "PER": per_val,
+            "PBV": pbv_val,
+            "ROE": roe_val,
             "FVG_TYPE": fvg_type,
             "FVG_PRICE": round(float(fvg_price), 0),
             "candles": {
