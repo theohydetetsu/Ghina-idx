@@ -1269,6 +1269,7 @@
 
       state.stocks = sync.stocks.map(s => {
         const meta = ROSTER.find(r => r.code === s.CODE) || ROSTER[0];
+        const prev = state.stocks.find(x => x.CODE === s.CODE);
         const mapC = arr => (arr || []).map(c => ({
           time: new Date(c.t || Date.now()),
           Open: c.Open, High: c.High, Low: c.Low, Close: c.Close, Volume: c.Volume || 0
@@ -1277,17 +1278,40 @@
           "15m": mapC(s.candles["15m"]),
           "1h": mapC(s.candles["1h"]),
           "1d": mapC(s.candles["1d"])
-        } : null;
+        } : (prev ? prev.REAL_CANDLES : null);
         return {
           ...s,
           META: meta,
-          H1_CANDLES: (realCandles && realCandles["1h"].length) ? realCandles["1h"] : generateLocalCandles(meta),
+          H1_CANDLES: (realCandles && realCandles["1h"].length) ? realCandles["1h"] : generateLocalCandles({ ...meta, basePrice: s.PRICE || meta.basePrice }),
           REAL_CANDLES: realCandles
         };
       });
       document.getElementById("awaitingView").classList.add("hidden");
       document.getElementById("dashboardView").classList.remove("hidden");
       recomputeAndRenderAll();
+      fetchStockCandlesIfNeeded(state.selectedCode);
+    }
+
+    async function fetchStockCandlesIfNeeded(code) {
+      if (!fbDb || !code) return;
+      const s = state.stocks.find(x => x.CODE === code);
+      if (!s || s.REAL_CANDLES) return;
+      try {
+        const snap = await fbDb.ref("jidx_v1/candles/" + code).once("value");
+        const cObj = snap.val();
+        if (!cObj) return;
+        const mapC = arr => (arr || []).map(c => ({
+          time: new Date(c.t || Date.now()),
+          Open: c.Open, High: c.High, Low: c.Low, Close: c.Close, Volume: c.Volume || 0
+        }));
+        s.REAL_CANDLES = {
+          "15m": mapC(cObj["15m"]),
+          "1h": mapC(cObj["1h"]),
+          "1d": mapC(cObj["1d"])
+        };
+        if (s.REAL_CANDLES["1h"].length) s.H1_CANDLES = s.REAL_CANDLES["1h"];
+        if (state.selectedCode === code) renderTacticalExecution();
+      } catch (e) {}
     }
 
     async function fetchLiveUSDIDR() {
@@ -1463,6 +1487,7 @@
       document.getElementById("selectStock").addEventListener("change", e => {
         state.selectedCode = e.target.value;
         recomputeAndRenderAll();
+        fetchStockCandlesIfNeeded(state.selectedCode);
       });
       document.getElementById("selectTimeframe").addEventListener("change", e => {
         state.selectedTF = e.target.value;
@@ -1514,7 +1539,7 @@
       canvas.addEventListener("mouseleave", () => { state.hoverIdx = -1; drawChart(); });
       window.addEventListener("resize", () => { drawChart(); renderSessionLineChart(); });
 
-      setTimeout(() => { if (!state.hasRealCloudSync) runScan(); }, 4500);
+      setTimeout(() => { if (!state.hasRealCloudSync) runScan(); }, 6000);
       startAutoSyncTimer();
     }
 

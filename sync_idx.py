@@ -331,27 +331,50 @@ def analyze_stock(meta, ihsg_score):
         return None
 
 
+import math
+
+
+def sanitize_json(obj):
+    if isinstance(obj, dict):
+        return {k: sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [sanitize_json(v) for v in obj]
+    if isinstance(obj, float):
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
+    return obj
+
+
 def main():
     ihsg, usdidr = fetch_macro_benchmarks()
-    stocks = []
+    stocks_summary = []
+    candles_map = {}
+
     for meta in ROSTER:
         item = analyze_stock(meta, ihsg["score"])
         if item:
-            stocks.append(item)
+            c_data = item.pop("candles", None)
+            if c_data:
+                candles_map[item["CODE"]] = c_data
+            stocks_summary.append(item)
 
     now_wib = datetime.now(pytz.timezone("Asia/Jakarta"))
-    payload = {
+    payload = sanitize_json({
         "updatedAt": int(now_wib.timestamp() * 1000),
         "updatedWib": now_wib.strftime("%d %b %Y • %H:%M:%S WIB"),
         "dataFeedSource": "YFINANCE IDX REAL",
         "ihsg": ihsg,
         "usdidr": usdidr,
         "biRate": 6.00,
-        "stocks": stocks,
-    }
-    resp = requests.put(FIREBASE_URL, json=payload, timeout=20)
-    print(f"Firebase IDX sync: {resp.status_code} | stocks: {len(stocks)} | IHSG: {ihsg['price']}")
+        "stocks": stocks_summary,
+    })
+    resp = requests.put(FIREBASE_URL, json=payload, timeout=25)
+    print(f"Firebase IDX summary sync: {resp.status_code} | stocks: {len(stocks_summary)} | IHSG: {ihsg['price']}")
     resp.raise_for_status()
+
+    candles_url = "https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jidx_v1/candles.json"
+    c_resp = requests.put(candles_url, json=sanitize_json(candles_map), timeout=30)
+    print(f"Firebase IDX candles sync: {c_resp.status_code} | count: {len(candles_map)}")
+    c_resp.raise_for_status()
 
 
 if __name__ == "__main__":
