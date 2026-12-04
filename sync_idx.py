@@ -141,8 +141,13 @@ def fetch_macro_benchmarks():
         roe_val = None
         try:
             info = tk.info or {}
+            curr_p = float(last["Close"])
             pe = info.get("trailingPE") or info.get("forwardPE")
+            if not pe and info.get("trailingEps") and float(info["trailingEps"]) != 0:
+                pe = curr_p / float(info["trailingEps"])
             pb = info.get("priceToBook")
+            if not pb and info.get("bookValue") and float(info["bookValue"]) > 0:
+                pb = curr_p / float(info["bookValue"])
             roe = info.get("returnOnEquity")
             if isinstance(pe, (int, float)) and not np.isnan(pe):
                 per_val = round(float(pe), 2)

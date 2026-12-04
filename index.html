@@ -1514,7 +1514,7 @@
       canvas.addEventListener("mouseleave", () => { state.hoverIdx = -1; drawChart(); });
       window.addEventListener("resize", () => { drawChart(); renderSessionLineChart(); });
 
-      setTimeout(() => { if (!state.hasRealCloudSync) runScan(); }, 1200);
+      setTimeout(() => { if (!state.hasRealCloudSync) runScan(); }, 4500);
       startAutoSyncTimer();
     }
 
