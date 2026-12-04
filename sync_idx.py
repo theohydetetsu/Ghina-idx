@@ -138,7 +138,7 @@ def fetch_macro_benchmarks():
     return ihsg, usdidr
 
 
-def analyze_stock(meta, ihsg_score):
+def analyze_stock(meta, ihsg_score, fx_idr=16000.0):
     try:
         tk = yf.Ticker(meta["ticker"])
         df_h1 = tk.history(period="2mo", interval="1h").ffill()
@@ -273,12 +273,24 @@ def analyze_stock(meta, ihsg_score):
         try:
             info = tk.info or {}
             curr_p = float(last["Close"])
+            fin_curr = str(info.get("financialCurrency") or "IDR").upper()
+            tr_curr = str(info.get("currency") or "IDR").upper()
+            is_usd_report = (fin_curr == "USD" and tr_curr == "IDR" and fx_idr > 1000)
+
             pe = info.get("trailingPE") or info.get("forwardPE")
             if not pe and info.get("trailingEps") and float(info["trailingEps"]) != 0:
-                pe = curr_p / float(info["trailingEps"])
+                eps_val = float(info["trailingEps"]) * (fx_idr if is_usd_report else 1.0)
+                pe = curr_p / eps_val
+            elif pe and is_usd_report and float(pe) > 1000:
+                pe = float(pe) / fx_idr
+
             pb = info.get("priceToBook")
             if not pb and info.get("bookValue") and float(info["bookValue"]) > 0:
-                pb = curr_p / float(info["bookValue"])
+                bv_val = float(info["bookValue"]) * (fx_idr if is_usd_report else 1.0)
+                pb = curr_p / bv_val
+            elif pb and is_usd_report and float(pb) > 100:
+                pb = float(pb) / fx_idr
+
             roe = info.get("returnOnEquity")
             if isinstance(pe, (int, float)) and not np.isnan(pe):
                 per_val = round(float(pe), 2)
@@ -350,7 +362,7 @@ def main():
     candles_map = {}
 
     for meta in ROSTER:
-        item = analyze_stock(meta, ihsg["score"])
+        item = analyze_stock(meta, ihsg["score"], usdidr.get("price") or 16000.0)
         if item:
             c_data = item.pop("candles", None)
             if c_data:
