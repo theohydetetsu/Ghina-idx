@@ -1340,6 +1340,26 @@
 
       await fetchLiveUSDIDR();
 
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 5000);
+        const r = await fetch("https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jidx_v1/market_sync.json?t=" + Date.now(), { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (r.ok) {
+          const sync = await r.json();
+          if (sync && Array.isArray(sync.stocks) && sync.stocks.length) {
+            applyCloudSync(sync);
+            btn.disabled = false;
+            label.textContent = "IGNITE IDX SCAN";
+            return;
+          } else {
+            state.dataFeedSource = "LOCAL (CLOUD KOSONG)";
+          }
+        } else {
+          state.dataFeedSource = `LOCAL (HTTP ${r.status})`;
+        }
+      } catch (e) {}
+
       if (fbDb) {
         try {
           const snap = await fbDb.ref("jidx_v1/market_sync").once("value");
@@ -1354,7 +1374,7 @@
       }
 
       state.stocks = buildLocalFallbackStocks();
-      state.dataFeedSource = "LOCAL ENGINE";
+      if (!state.dataFeedSource || state.dataFeedSource === "YFINANCE IDX REAL") state.dataFeedSource = "LOCAL ENGINE";
       state.lastRun = getWIBParts().timeStr;
       document.getElementById("awaitingView").classList.add("hidden");
       document.getElementById("dashboardView").classList.remove("hidden");

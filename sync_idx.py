@@ -135,29 +135,6 @@ def fetch_macro_benchmarks():
         except Exception:
             pass
 
-        # Fundamental Ratios from yfinance (PER, PBV, ROE %)
-        per_val = None
-        pbv_val = None
-        roe_val = None
-        try:
-            info = tk.info or {}
-            curr_p = float(last["Close"])
-            pe = info.get("trailingPE") or info.get("forwardPE")
-            if not pe and info.get("trailingEps") and float(info["trailingEps"]) != 0:
-                pe = curr_p / float(info["trailingEps"])
-            pb = info.get("priceToBook")
-            if not pb and info.get("bookValue") and float(info["bookValue"]) > 0:
-                pb = curr_p / float(info["bookValue"])
-            roe = info.get("returnOnEquity")
-            if isinstance(pe, (int, float)) and not np.isnan(pe):
-                per_val = round(float(pe), 2)
-            if isinstance(pb, (int, float)) and not np.isnan(pb):
-                pbv_val = round(float(pb), 2)
-            if isinstance(roe, (int, float)) and not np.isnan(roe):
-                roe_val = round(float(roe) * 100, 2)
-        except Exception:
-            pass
-
     return ihsg, usdidr
 
 
@@ -289,6 +266,29 @@ def analyze_stock(meta, ihsg_score):
         except Exception:
             pass
 
+        # Fundamental Ratios from yfinance (PER, PBV, ROE %)
+        per_val = None
+        pbv_val = None
+        roe_val = None
+        try:
+            info = tk.info or {}
+            curr_p = float(last["Close"])
+            pe = info.get("trailingPE") or info.get("forwardPE")
+            if not pe and info.get("trailingEps") and float(info["trailingEps"]) != 0:
+                pe = curr_p / float(info["trailingEps"])
+            pb = info.get("priceToBook")
+            if not pb and info.get("bookValue") and float(info["bookValue"]) > 0:
+                pb = curr_p / float(info["bookValue"])
+            roe = info.get("returnOnEquity")
+            if isinstance(pe, (int, float)) and not np.isnan(pe):
+                per_val = round(float(pe), 2)
+            if isinstance(pb, (int, float)) and not np.isnan(pb):
+                pbv_val = round(float(pb), 2)
+            if isinstance(roe, (int, float)) and not np.isnan(roe):
+                roe_val = round(float(roe) * 100, 2)
+        except Exception:
+            pass
+
         return {
             "TICKER": meta["ticker"],
             "CODE": meta["code"],
@@ -367,6 +367,8 @@ def main():
         "biRate": 6.00,
         "stocks": stocks_summary,
     })
+    if not stocks_summary:
+        raise RuntimeError("No stocks fetched from yfinance; aborting Firebase overwrite.")
     resp = requests.put(FIREBASE_URL, json=payload, timeout=25)
     print(f"Firebase IDX summary sync: {resp.status_code} | stocks: {len(stocks_summary)} | IHSG: {ihsg['price']}")
     resp.raise_for_status()
